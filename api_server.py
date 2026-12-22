@@ -18,7 +18,17 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 DATABASE_PATH = Path(os.environ.get("XOVERI_DB_PATH", ROOT / "data" / "submissions.sqlite3"))
-SITE_ORIGIN = os.environ.get("SITE_ORIGIN", "https://owenb135.github.io")
+_site_url = urlsplit(os.environ.get("SITE_ORIGIN", "https://owenb135.github.io").strip())
+if (
+    _site_url.scheme not in {"http", "https"}
+    or not _site_url.hostname
+    or _site_url.username is not None
+    or _site_url.password is not None
+    or _site_url.query
+    or _site_url.fragment
+):
+    raise ValueError("SITE_ORIGIN must be an HTTP(S) site URL.")
+SITE_ORIGIN = f"{_site_url.scheme}://{_site_url.netloc}"
 PORT = int(os.environ.get("PORT", "8000"))
 PAGE_SIZE = 100
 LOGIN_WINDOW_SECONDS = 15 * 60
