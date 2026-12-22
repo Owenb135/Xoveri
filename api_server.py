@@ -218,6 +218,8 @@ class ApiHandler(BaseHTTPRequestHandler):
                 self._login()
             elif method == "GET" and path.path == "/api/admin/submissions":
                 self._list_submissions(path.query)
+            elif method == "GET" and path.path == "/api/admin/archived-submissions":
+                self._list_archived_submissions(path.query)
             elif method == "POST" and archive_match:
                 self._archive_submission(archive_match.group(1))
             else:
@@ -379,6 +381,43 @@ class ApiHandler(BaseHTTPRequestHandler):
                 rows = connection.execute(
                     """SELECT id, tier, name, email, use_case, budget, notes, created_at
                        FROM submissions WHERE archived_at IS NULL AND id < ?
+                       ORDER BY id DESC LIMIT ?""",
+                    (before, PAGE_SIZE + 1)
+                ).fetchall()
+
+        has_more = len(rows) > PAGE_SIZE
+        submissions = [dict(row) for row in rows[:PAGE_SIZE]]
+        next_cursor = submissions[-1]["id"] if has_more else None
+        self._send_json(200, {"submissions": submissions, "nextCursor": next_cursor})
+
+    def _list_archived_submissions(self, query_string):
+        self._require_admin()
+        query = parse_qs(query_string, keep_blank_values=True)
+        cursors = query.get("before", [])
+        if len(cursors) > 1:
+            raise ApiError(400, "The pagination cursor is invalid.")
+
+        before = None
+        if cursors:
+            raw_cursor = cursors[0]
+            if not re.fullmatch(r"[1-9]\d*", raw_cursor):
+                raise ApiError(400, "The pagination cursor is invalid.")
+            before = int(raw_cursor)
+            if before > 9223372036854775807:
+                raise ApiError(400, "The pagination cursor is invalid.")
+
+        with database() as connection:
+            if before is None:
+                rows = connection.execute(
+                    """SELECT id, tier, name, email, use_case, budget, notes, created_at, archived_at
+                       FROM submissions WHERE archived_at IS NOT NULL
+                       ORDER BY id DESC LIMIT ?""",
+                    (PAGE_SIZE + 1,)
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT id, tier, name, email, use_case, budget, notes, created_at, archived_at
+                       FROM submissions WHERE archived_at IS NOT NULL AND id < ?
                        ORDER BY id DESC LIMIT ?""",
                     (before, PAGE_SIZE + 1)
                 ).fetchall()

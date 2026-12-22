@@ -50,4 +50,5 @@ Publish the updated site. The API only accepts browser requests from `https://ow
 - The passcode and session secret are read from environment variables, never from browser code or committed files. Use strong, unique values.
 - The admin page's Accept build and Decline links open prefilled email drafts in the device's default email handler. Review and send each draft manually; opening one does not record a response in the dashboard.
 - Decline & archive removes a request from the active list after the API confirms it is archived. Deploy both `admin.html` and `api_server.py` to use this feature; existing databases are migrated automatically when the API starts.
+- Archived requests appear in a separate, paginated list on the admin page, including the time they were archived.
 - Changes on the development PC are not deployed automatically. Publish the updated `admin.html` to GitHub Pages and copy the updated `api_server.py` to the downstairs server, then restart `xoveri-api`.

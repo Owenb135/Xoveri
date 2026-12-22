@@ -204,6 +204,10 @@
       </div>
       <div class="submission-list" id="submission-list"></div>
       <button id="load-older-button" type="button" hidden>Load older requests</button>
+      <h2>Archived requests</h2>
+      <p class="muted" id="archived-status" role="status" aria-live="polite">Loading archived requests...</p>
+      <div class="submission-list" id="archived-submission-list"></div>
+      <button id="load-older-archived-button" type="button" hidden>Load older archived requests</button>
     </section>
   </main>
 
@@ -217,8 +221,12 @@
     const status = document.getElementById("admin-status");
     const submissionList = document.getElementById("submission-list");
     const loadOlderButton = document.getElementById("load-older-button");
+    const archivedStatus = document.getElementById("archived-status");
+    const archivedSubmissionList = document.getElementById("archived-submission-list");
+    const loadOlderArchivedButton = document.getElementById("load-older-archived-button");
     let sessionToken = "";
     let nextCursor = null;
+    let nextArchivedCursor = null;
 
     if (!apiBaseUrl) {
       status.textContent = "Admin access is unavailable until the backend URL is configured.";
@@ -273,8 +281,10 @@
         loginPanel.hidden = true;
         dashboard.hidden = false;
         submissionList.replaceChildren();
+        archivedSubmissionList.replaceChildren();
         nextCursor = null;
-        await loadSubmissions();
+        nextArchivedCursor = null;
+        await Promise.all([loadSubmissions(), loadArchivedSubmissions()]);
       } catch (error) {
         status.textContent = `Sign-in failed: ${error.message}`;
       }
@@ -309,7 +319,38 @@
       }
     }
 
-    function renderSubmission(submission) {
+    async function loadArchivedSubmissions() {
+      if (!sessionToken) {
+        return;
+      }
+
+      const query = nextArchivedCursor === null
+        ? ""
+        : `?before=${encodeURIComponent(nextArchivedCursor)}`;
+      try {
+        const result = await requestJson(`/api/admin/archived-submissions${query}`, {
+          headers: { Authorization: `Bearer ${sessionToken}` }
+        });
+
+        for (const submission of result.submissions) {
+          renderSubmission(submission, archivedSubmissionList, true);
+        }
+
+        nextArchivedCursor = result.nextCursor;
+        loadOlderArchivedButton.hidden = nextArchivedCursor === null;
+        archivedStatus.textContent = result.submissions.length
+          ? `Loaded ${result.submissions.length} archived request${result.submissions.length === 1 ? "" : "s"}.`
+          : "No archived requests yet.";
+      } catch (error) {
+        if (error.message === "Sign in to view submissions.") {
+          signOut("Your session expired. Please sign in again.");
+          return;
+        }
+        archivedStatus.textContent = `Could not load archived requests: ${error.message}`;
+      }
+    }
+
+    function renderSubmission(submission, container = submissionList, archived = false) {
       const card = document.createElement("article");
       card.className = "submission";
 
@@ -324,6 +365,9 @@
         ["Notes", submission.notes || "None"],
         ["Received", submission.created_at]
       ];
+      if (archived) {
+        details.push(["Archived", submission.archived_at]);
+      }
 
       for (const [label, value] of details) {
         const detail = document.createElement("p");
@@ -331,14 +375,16 @@
         card.append(detail);
       }
 
-      const actions = document.createElement("div");
-      actions.className = "submission-actions";
-      actions.append(
-        createReplyLink(submission, "accept"),
-        createReplyLink(submission, "decline", card)
-      );
-      card.append(actions);
-      submissionList.append(card);
+      if (!archived) {
+        const actions = document.createElement("div");
+        actions.className = "submission-actions";
+        actions.append(
+          createReplyLink(submission, "accept"),
+          createReplyLink(submission, "decline", card)
+        );
+        card.append(actions);
+      }
+      container.append(card);
     }
 
     function formatTier(tier) {
@@ -405,6 +451,8 @@
       sessionToken = "";
       nextCursor = null;
       submissionList.replaceChildren();
+      nextArchivedCursor = null;
+      archivedSubmissionList.replaceChildren();
       dashboard.hidden = true;
       loginPanel.hidden = false;
       loginForm.reset();
@@ -413,6 +461,7 @@
 
     document.getElementById("logout-button").addEventListener("click", () => signOut());
     loadOlderButton.addEventListener("click", loadSubmissions);
+    loadOlderArchivedButton.addEventListener("click", loadArchivedSubmissions);
   </script>
 </body>
 </html>
