@@ -103,6 +103,39 @@
       opacity: 0.55;
     }
 
+    .submission-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1.1rem;
+    }
+
+    .submission-action {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
+      color: #07110b;
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .submission-action:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .submission-action.accept {
+      background: #4ade80;
+    }
+
+    .submission-action.decline {
+      background: #f87171;
+      color: #1c0808;
+    }
+
     .dashboard-header {
       display: flex;
       justify-content: space-between;
@@ -298,7 +331,30 @@
         card.append(detail);
       }
 
+      const actions = document.createElement("div");
+      actions.className = "submission-actions";
+      actions.append(
+        createReplyLink(submission, "accept"),
+        createReplyLink(submission, "decline")
+      );
+      card.append(actions);
       submissionList.append(card);
+    }
+
+    function createReplyLink(submission, decision) {
+      const accepted = decision === "accept";
+      const subject = accepted
+        ? "Your Xoveri build request"
+        : "Update on your Xoveri build request";
+      const body = accepted
+        ? `Hi ${submission.name},\n\nThanks for reaching out about your ${submission.tier} build. I’m happy to take on your build and will get started on it. I’ll be in touch with the next steps.\n\nBest,\nXoveri`
+        : `Hi ${submission.name},\n\nThanks for reaching out about your ${submission.tier} build. Unfortunately, I’m unable to take on this build request at this time.\n\nBest,\nXoveri`;
+      const link = document.createElement("a");
+      link.className = `submission-action ${accepted ? "accept" : "decline"}`;
+      link.href = `mailto:${encodeURIComponent(submission.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      link.textContent = accepted ? "Accept build" : "Decline";
+      link.setAttribute("aria-label", `${accepted ? "Accept" : "Decline"} build request from ${submission.name}`);
+      return link;
     }
 
     function signOut(message = "Signed out.") {

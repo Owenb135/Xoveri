@@ -49,3 +49,4 @@ Publish the updated site. The API only accepts browser requests from `https://ow
 - Keep the desktop awake and online for submissions to work. A static GitHub Pages page cannot report submissions while your server is offline.
 - The passcode and session secret are read from environment variables, never from browser code or committed files. Use strong, unique values.
 - This workspace is not connected to a Git repository; these files have not been pushed or deployed.
+- The admin page's Accept build and Decline links open prefilled email drafts in the device's default email handler. Review and send each draft manually; opening one does not record a response in the dashboard.
