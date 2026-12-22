@@ -48,5 +48,6 @@ Publish the updated site. The API only accepts browser requests from `https://ow
 - Tailscale is a third-party tunnel provider, but the API and SQLite data remain on your desktop. Without a tunnel or another public HTTPS setup, visitors on the internet cannot reach a server on your home network.
 - Keep the desktop awake and online for submissions to work. A static GitHub Pages page cannot report submissions while your server is offline.
 - The passcode and session secret are read from environment variables, never from browser code or committed files. Use strong, unique values.
-- This workspace is not connected to a Git repository; these files have not been pushed or deployed.
 - The admin page's Accept build and Decline links open prefilled email drafts in the device's default email handler. Review and send each draft manually; opening one does not record a response in the dashboard.
+- Decline & archive removes a request from the active list after the API confirms it is archived. Deploy both `admin.html` and `api_server.py` to use this feature; existing databases are migrated automatically when the API starts.
+- Changes on the development PC are not deployed automatically. Publish the updated `admin.html` to GitHub Pages and copy the updated `api_server.py` to the downstairs server, then restart `xoveri-api`.

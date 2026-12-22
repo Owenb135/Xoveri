@@ -314,7 +314,7 @@
       card.className = "submission";
 
       const heading = document.createElement("h2");
-      heading.textContent = `${submission.tier} - ${submission.name}`;
+      heading.textContent = `${formatTier(submission.tier)} - ${submission.name}`;
       card.append(heading);
 
       const details = [
@@ -335,26 +335,70 @@
       actions.className = "submission-actions";
       actions.append(
         createReplyLink(submission, "accept"),
-        createReplyLink(submission, "decline")
+        createReplyLink(submission, "decline", card)
       );
       card.append(actions);
       submissionList.append(card);
     }
 
-    function createReplyLink(submission, decision) {
+    function formatTier(tier) {
+      const labels = {
+        starter: "Starter",
+        "core-gaming": "Core Gaming",
+        "apex-pro": "Apex Pro",
+        "workstation-custom": "Workstation / Custom"
+      };
+      return labels[tier] || tier;
+    }
+
+    function createReplyLink(submission, decision, card) {
       const accepted = decision === "accept";
+      const tier = formatTier(submission.tier);
       const subject = accepted
         ? "Your Xoveri build request"
         : "Update on your Xoveri build request";
       const body = accepted
-        ? `Hi ${submission.name},\n\nThanks for reaching out about your ${submission.tier} build. I’m happy to take on your build and will get started on it. I’ll be in touch with the next steps.\n\nBest,\nXoveri`
-        : `Hi ${submission.name},\n\nThanks for reaching out about your ${submission.tier} build. Unfortunately, I’m unable to take on this build request at this time.\n\nBest,\nXoveri`;
+        ? `Hi ${submission.name},\n\nThanks for reaching out about your ${tier} build. I’m happy to take on your build and will get started on it. I’ll be in touch with the next steps.\n\nBest,\nXoveri`
+        : `Hi ${submission.name},\n\nThanks for reaching out about your ${tier} build. Unfortunately, I’m unable to take on this build request at this time.\n\nBest,\nXoveri`;
       const link = document.createElement("a");
       link.className = `submission-action ${accepted ? "accept" : "decline"}`;
       link.href = `mailto:${encodeURIComponent(submission.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      link.textContent = accepted ? "Accept build" : "Decline";
+      link.textContent = accepted ? "Accept build" : "Decline & archive";
       link.setAttribute("aria-label", `${accepted ? "Accept" : "Decline"} build request from ${submission.name}`);
+      if (!accepted) {
+        link.addEventListener("click", (event) => {
+          if (link.dataset.archiving === "true") {
+            event.preventDefault();
+            return;
+          }
+          void archiveSubmission(submission, card, link);
+        });
+      }
       return link;
+    }
+
+    async function archiveSubmission(submission, card, link) {
+      link.dataset.archiving = "true";
+      link.setAttribute("aria-disabled", "true");
+      status.textContent = `Archiving ${submission.name}'s request...`;
+
+      try {
+        await requestJson(`/api/admin/submissions/${submission.id}/archive`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${sessionToken}` },
+          keepalive: true
+        });
+        card.remove();
+        status.textContent = "Request archived. Review and send the decline email draft.";
+      } catch (error) {
+        delete link.dataset.archiving;
+        link.removeAttribute("aria-disabled");
+        if (error.message === "Sign in to view submissions.") {
+          signOut("Your session expired. Please sign in again.");
+          return;
+        }
+        status.textContent = `Could not archive request: ${error.message}`;
+      }
     }
 
     function signOut(message = "Signed out.") {

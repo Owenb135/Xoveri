@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS submissions (
   use_case TEXT NOT NULL,
   budget TEXT NOT NULL,
   notes TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  archived_at TEXT
 );
 CREATE INDEX IF NOT EXISTS submissions_created_at_idx ON submissions(created_at DESC);
 CREATE TABLE IF NOT EXISTS admin_login_attempts (
@@ -84,6 +85,11 @@ def database():
 def initialize_database():
     with database() as connection:
         connection.executescript(SCHEMA)
+        columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(submissions)")
+        }
+        if "archived_at" not in columns:
+            connection.execute("ALTER TABLE submissions ADD COLUMN archived_at TEXT")
 
 
 def bounded_string(value, max_length, allow_empty=False):
@@ -203,12 +209,17 @@ class ApiHandler(BaseHTTPRequestHandler):
 
         try:
             path = urlsplit(self.path)
+            archive_match = re.fullmatch(
+                r"/api/admin/submissions/([1-9]\d*)/archive", path.path
+            )
             if method == "POST" and path.path == "/api/submissions":
                 self._create_submission()
             elif method == "POST" and path.path == "/api/admin/login":
                 self._login()
             elif method == "GET" and path.path == "/api/admin/submissions":
                 self._list_submissions(path.query)
+            elif method == "POST" and archive_match:
+                self._archive_submission(archive_match.group(1))
             else:
                 self._send_json(404, {"error": "Not found."})
         except ApiError as error:
@@ -360,13 +371,15 @@ class ApiHandler(BaseHTTPRequestHandler):
             if before is None:
                 rows = connection.execute(
                     """SELECT id, tier, name, email, use_case, budget, notes, created_at
-                       FROM submissions ORDER BY id DESC LIMIT ?""",
+                       FROM submissions WHERE archived_at IS NULL
+                       ORDER BY id DESC LIMIT ?""",
                     (PAGE_SIZE + 1,)
                 ).fetchall()
             else:
                 rows = connection.execute(
                     """SELECT id, tier, name, email, use_case, budget, notes, created_at
-                       FROM submissions WHERE id < ? ORDER BY id DESC LIMIT ?""",
+                       FROM submissions WHERE archived_at IS NULL AND id < ?
+                       ORDER BY id DESC LIMIT ?""",
                     (before, PAGE_SIZE + 1)
                 ).fetchall()
 
@@ -374,6 +387,27 @@ class ApiHandler(BaseHTTPRequestHandler):
         submissions = [dict(row) for row in rows[:PAGE_SIZE]]
         next_cursor = submissions[-1]["id"] if has_more else None
         self._send_json(200, {"submissions": submissions, "nextCursor": next_cursor})
+
+    def _archive_submission(self, raw_submission_id):
+        self._require_admin()
+        if not re.fullmatch(r"[1-9]\d*", raw_submission_id):
+            raise ApiError(400, "The submission ID is invalid.")
+
+        submission_id = int(raw_submission_id)
+        if submission_id > 9223372036854775807:
+            raise ApiError(400, "The submission ID is invalid.")
+
+        archived_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with database() as connection:
+            result = connection.execute(
+                """UPDATE submissions
+                   SET archived_at = COALESCE(archived_at, ?)
+                   WHERE id = ?""",
+                (archived_at, submission_id)
+            )
+            if result.rowcount == 0:
+                raise ApiError(404, "The submission was not found.")
+        self._send_json(200, {"ok": True})
 
 
 def main():
